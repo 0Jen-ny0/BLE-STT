@@ -1,6 +1,7 @@
 //Screen 1
 //Shows the BLE Connection page and a Scan button
 
+//ble_connection_page.dart
 import 'package:flutter/material.dart';
 
 import '../services/ble_service.dart';
@@ -22,27 +23,39 @@ class _BleConnectionPageState extends State<BleConnectionPage> {
   Future<void> _scanPressed() async {
     setState(() {
       _isScanning = true;
-      _status = 'Scanning for BLE devices...';
+      _status = 'Scanning for Raspberry Pi...';
     });
 
-    // Placeholder scan for now.
-    // Later, real BLE scanning logic will be implemented inside ble_service.dart.
-    await _bleService.scanForDevices();
+    try {
+      await _bleService.scanForDevices();
 
-    if (!mounted) return;
+      if (!mounted) return;
 
-    setState(() {
-      _isScanning = false;
-      _status = 'Scan placeholder complete';
-    });
+      setState(() {
+        _isScanning = false;
+        _status = 'Connected to Raspberry Pi';
+      });
 
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => const OfflineSttPage(),
-      ),
-    );
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => OfflineSttPage(
+            bleService: _bleService,
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        _isScanning = false;
+        _status = 'BLE connection failed: $e';
+      });
+    }
   }
+
+
+
 
   @override
   Widget build(BuildContext context) {

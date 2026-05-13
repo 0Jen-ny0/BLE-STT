@@ -5,11 +5,14 @@
 //_transcribedText
 //Stores the latest STT output as a normal Dart String for display in the app.
 
-//_transcribedTextUtf8Bytes
-//Stores the same STT output encoded as UTF-8 bytes. This is the variable that can later be sent over BLE to the Raspberry Pi and displayed on the OLED.
-//await _bleService.sendTextBytesToGlasses(_transcribedTextUtf8Bytes);
+// Send the recognised String to BLE.
+// BleService converts it to UTF-8 bytes internally before writing to the Pi.
+// await widget.bleService.sendTextBytesToGlasses(_transcribedText);
 
+//offline_stt_page.dart
 import 'dart:async';
+
+import '../services/ble_service.dart';
 
 import 'dart:convert';
 import 'dart:typed_data';
@@ -22,7 +25,12 @@ import '../widgets/stt_control_button.dart';
 import '../widgets/transcript_display.dart';
 
 class OfflineSttPage extends StatefulWidget {
-  const OfflineSttPage({super.key});
+  final BleService bleService;
+
+  const OfflineSttPage({
+    super.key,
+    required this.bleService,
+  });
 
   @override
   State<OfflineSttPage> createState() => _OfflineSttPageState();
@@ -40,6 +48,9 @@ class _OfflineSttPageState extends State<OfflineSttPage> {
   String _status = 'Ready';
   String _transcribedText = '';
 
+  String _lastBleSentText = '';
+  DateTime _lastBleSendTime = DateTime.fromMillisecondsSinceEpoch(0);
+
   // UTF-8 encoded version of the latest STT output.
   // This can later be sent over BLE to the Raspberry Pi / OLED.
   Uint8List _transcribedTextUtf8Bytes = Uint8List(0);
@@ -53,24 +64,26 @@ class _OfflineSttPageState extends State<OfflineSttPage> {
 
   void _listenToNativeEvents() {
     _eventSubscription = _sttService.events.listen(
-      (event) {
+      (event) async {
         if (!mounted) return;
 
-        setState(() {
-          if (event.type == 'transcript') {
-            final newText = event.message.trim();
-          
-            if (newText.isNotEmpty) {
-              _transcribedText = newText;
-            }
+        if (event.type == 'transcript') {
+          final newText = event.message.trim();
 
-            // Convert the displayed transcript into UTF-8 bytes.
-            // This is the variable to send over BLE later.
-              _transcribedTextUtf8Bytes = Uint8List.fromList(
+          if (newText.isEmpty) return;
+
+          setState(() {
+            _transcribedText = newText;
+
+            // Optional debug/report variable.
+            // The BLE service can also encode the String internally.
+            _transcribedTextUtf8Bytes = Uint8List.fromList(
               utf8.encode(_transcribedText),
-              );
-          }
-        });
+            );
+          });
+
+          await _sendTranscriptToBleIfNeeded(_transcribedText);
+        }
       },
       onError: (error) {
         if (!mounted) return;
@@ -80,6 +93,29 @@ class _OfflineSttPageState extends State<OfflineSttPage> {
         });
       },
     );
+  }
+
+  Future<void> _sendTranscriptToBleIfNeeded(String text) async {
+    final cleanedText = text.trim();
+
+    if (cleanedText.isEmpty) return;
+    if (cleanedText == _lastBleSentText) return;
+
+    final now = DateTime.now();
+
+    // Avoid sending too frequently over BLE.
+    if (now.difference(_lastBleSendTime).inMilliseconds < 300) {
+      return;
+    }
+
+    try {
+      await widget.bleService.sendTextBytesToGlasses(cleanedText);
+
+      _lastBleSentText = cleanedText;
+      _lastBleSendTime = now;
+    } catch (e) {
+      debugPrint('[BLE] Failed to send transcript to Pi: $e');
+    }
   }
 
   Future<void> _initialiseStt() async {
@@ -175,6 +211,8 @@ class _OfflineSttPageState extends State<OfflineSttPage> {
           _status = 'Listening...';
           _transcribedText = '';
           _transcribedTextUtf8Bytes = Uint8List(0);
+          _lastBleSentText = '';
+          _lastBleSendTime = DateTime.fromMillisecondsSinceEpoch(0);
         });
       }
     } catch (e) {
