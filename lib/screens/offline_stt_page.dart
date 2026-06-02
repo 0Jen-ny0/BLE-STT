@@ -13,6 +13,7 @@
 import 'dart:async';
 
 import '../services/ble_service.dart';
+import '../screens/settings_page.dart';
 
 import 'dart:convert';
 import 'dart:typed_data';
@@ -251,7 +252,22 @@ class _OfflineSttPageState extends State<OfflineSttPage> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Offline STT'),
-      ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.settings),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const SettingPage(),
+                ),
+              );
+            },
+          ),
+        ],
+      ),      
+
+
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(20),
